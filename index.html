@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Reaction Shuffle</title>
+<meta name="description" content="A reaction shuffle drill timer. Pick the exercise length and the time between arrows, press start, and shuffle in the direction of the arrow.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: dark;
+    --floor: #14171c;
+    --paint: #1d2430;
+    --line: #e9e4d6;
+    --ink: #f4efe3;
+    --dim: #8f98a6;
+    --ball: #ff7a1a;
+    --ball-ink: #1a0d02;
+    --font: "Barlow Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--floor);
+    color: var(--ink);
+    font-family: var(--font);
+    font-weight: 500;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    -webkit-tap-highlight-color: transparent;
+  }
+  [hidden] { display: none !important; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--ball); outline-offset: 3px; }
+
+  .screen {
+    min-height: 100dvh;
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 28px 20px 32px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ---------- Setup ---------- */
+  h1 {
+    font-size: clamp(2.6rem, 11vw, 4rem);
+    font-weight: 800;
+    line-height: 0.95;
+    margin: 8px 0 24px;
+    letter-spacing: 0.01em;
+  }
+  .group { border: 0; padding: 0; margin: 0 0 22px; }
+  .group legend { font-size: 1.5rem; font-weight: 700; padding: 0; margin-bottom: 10px; }
+  .choices { display: grid; gap: 10px; }
+  .choices.two { grid-template-columns: repeat(2, 1fr); }
+  .choices.three { grid-template-columns: repeat(3, 1fr); }
+  .choices button {
+    background: transparent;
+    border: 2px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 0 12px;
+    font-size: 2rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .choices button[aria-pressed="true"] { background: var(--line); color: var(--floor); }
+
+  .sound {
+    display: flex; align-items: center; gap: 12px;
+    font-size: 1.4rem; color: var(--dim);
+    margin-bottom: 18px;
+  }
+  .sound input { width: 26px; height: 26px; accent-color: var(--ball); }
+
+  .summary { font-size: 1.4rem; color: var(--dim); margin: auto 0 14px; line-height: 1.2; }
+
+  .start {
+    background: var(--ball);
+    color: var(--ball-ink);
+    border: 0;
+    border-radius: 16px;
+    padding: 22px 0 18px;
+    font-size: 2.6rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+  }
+  .start:active { transform: scale(0.99); }
+
+  /* ---------- Drill ---------- */
+  #drill.flash { animation: flash 0.35s ease-out; }
+  @keyframes flash { from { background: #3a2410; } to { background: transparent; } }
+
+  .stage {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+  }
+  .arrow { width: min(78vw, 46vh, 420px); color: var(--ball); }
+  .arrow svg { width: 100%; height: auto; display: block; }
+  .arrow.right svg { transform: scaleX(-1); }  /* the base shape points left */
+  .big {
+    font-size: min(36vw, 26vh, 220px);
+    font-weight: 800;
+    line-height: 1;
+    color: var(--ball);
+    font-variant-numeric: tabular-nums;
+  }
+  .big.words { font-size: min(26vw, 20vh, 160px); color: var(--ink); }
+
+  .count {
+    text-align: center;
+    font-size: 4.5rem;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    padding: 8px 0 18px;
+  }
+  .count small { display: block; font-size: 1.3rem; font-weight: 500; color: var(--dim); margin-top: 6px; }
+
+  .track { margin: 0 auto 20px; width: min(100%, 340px); }
+  .track .slots { display: grid; grid-template-columns: repeat(5, 1fr); border-top: 2px solid var(--line); border-bottom: 2px solid var(--line); }
+  .track .slot { height: 44px; display: flex; align-items: center; justify-content: center; }
+  .track .slot + .slot { border-left: 1px solid #3a4352; }
+  .track .slot[data-pos="0"] { background: var(--paint); }
+  .track .dot { width: 22px; height: 22px; border-radius: 50%; background: var(--ball); visibility: hidden; }
+  .track .slot.on .dot { visibility: visible; }
+  .track .cap { display: flex; justify-content: space-between; font-size: 1.1rem; color: var(--dim); margin-top: 4px; }
+
+  .secondary {
+    background: transparent;
+    border: 2px solid var(--line);
+    border-radius: 14px;
+    padding: 14px 0 11px;
+    font-size: 1.7rem;
+    font-weight: 700;
+  }
+  .done-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .done-actions .start { font-size: 1.9rem; padding: 14px 0 11px; border-radius: 14px; }
+
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  @media (prefers-reduced-motion: reduce) { #drill.flash { animation: none; } }
+</style>
+</head>
+<body>
+
+<main id="setup" class="screen">
+  <h1>Reaction<br>Shuffle</h1>
+
+  <fieldset class="group">
+    <legend>Time between arrows (seconds)</legend>
+    <div class="choices two" id="gapChoices">
+      <button type="button" data-v="1" aria-pressed="false">1</button>
+      <button type="button" data-v="2" aria-pressed="true">2</button>
+    </div>
+  </fieldset>
+
+  <fieldset class="group">
+    <legend>Exercise length (seconds)</legend>
+    <div class="choices three" id="lengthChoices">
+      <button type="button" data-v="10" aria-pressed="false">10</button>
+      <button type="button" data-v="20" aria-pressed="true">20</button>
+      <button type="button" data-v="30" aria-pressed="false">30</button>
+      <button type="button" data-v="40" aria-pressed="false">40</button>
+      <button type="button" data-v="50" aria-pressed="false">50</button>
+      <button type="button" data-v="60" aria-pressed="false">60</button>
+    </div>
+  </fieldset>
+
+  <label class="sound"><input type="checkbox" id="soundOn" checked> Beep when the arrow changes</label>
+
+  <p class="summary" id="summary" aria-live="polite"></p>
+  <button type="button" class="start" id="startBtn">Start</button>
+</main>
+
+<main id="drill" class="screen" hidden>
+  <div class="stage" id="stage"></div>
+  <div class="sr" id="announce" aria-live="assertive"></div>
+
+  <div class="count"><span id="count">20</span><small id="countLabel">seconds left</small></div>
+
+  <div class="track" aria-hidden="true">
+    <div class="slots" id="slots">
+      <div class="slot" data-pos="-2"><span class="dot"></span></div>
+      <div class="slot" data-pos="-1"><span class="dot"></span></div>
+      <div class="slot" data-pos="0"><span class="dot"></span></div>
+      <div class="slot" data-pos="1"><span class="dot"></span></div>
+      <div class="slot" data-pos="2"><span class="dot"></span></div>
+    </div>
+    <div class="cap"><span>Left</span><span>Center</span><span>Right</span></div>
+  </div>
+
+  <button type="button" class="secondary" id="stopBtn">Stop</button>
+  <div class="done-actions" id="doneActions" hidden>
+    <button type="button" class="start" id="againBtn">Go again</button>
+    <button type="button" class="secondary" id="backBtn">Settings</button>
+  </div>
+</main>
+
+<script>
+(function () {
+  var MAX_OFFSET = 2;   // never more than 2 shuffles from center
+  var MAX_RUN = 2;      // never the same direction more than 2 times in a row
+  var LEAD_IN = 3;      // seconds of "get ready" before the first arrow
+  var CENTER_PULL = 0.4; // when off-center, ~70% of cues head back toward center (0 = pure random)
+
+  var gap = 2;          // seconds between arrows
+  var length = 20;      // total exercise length in seconds
+  var pos = 0, history = [];
+  var tickId = null, runStart = 0, cuesFired = 0, finished = false;
+  var wakeLock = null, audioCtx = null;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var setup = $('setup'), drill = $('drill'), stage = $('stage');
+  var arrowSVG = '<svg viewBox="0 0 100 100" aria-hidden="true"><path fill="currentColor" d="M6 50 L46 8 L46 32 L94 32 L94 68 L46 68 L46 92 Z"/></svg>';
+
+  /* ----- Setup ----- */
+  function bindChoices(containerId, onPick) {
+    var buttons = document.querySelectorAll('#' + containerId + ' button');
+    buttons.forEach(function (b) {
+      b.addEventListener('click', function () {
+        var v = Number(b.dataset.v);
+        buttons.forEach(function (o) { o.setAttribute('aria-pressed', String(o === b)); });
+        onPick(v);
+        updateSummary();
+      });
+    });
+  }
+  function updateSummary() {
+    var arrows = Math.ceil(length / gap);
+    $('summary').textContent = length + ' seconds, a new arrow every ' + gap + (gap === 1 ? ' second' : ' seconds') + ' (' + arrows + ' arrows).';
+  }
+  bindChoices('gapChoices', function (v) { gap = v; });
+  bindChoices('lengthChoices', function (v) { length = v; });
+  updateSummary();
+
+  /* ----- Direction logic ----- */
+  function pickDirection() {
+    var last = history.slice(-MAX_RUN);
+    var options = [-1, 1].filter(function (d) {
+      var inBounds = Math.abs(pos + d) <= MAX_OFFSET;
+      var runTooLong = last.length === MAX_RUN && last.every(function (x) { return x === d; });
+      return inBounds && !runTooLong;
+    });
+    if (!options.length) {
+      options = [-1, 1].filter(function (d) { return Math.abs(pos + d) <= MAX_OFFSET; });
+    }
+    var d;
+    if (options.length === 2 && pos !== 0 && Math.random() < CENTER_PULL) {
+      d = pos > 0 ? -1 : 1;   // lean back toward center when off to one side
+    } else {
+      d = options[Math.floor(Math.random() * options.length)];
+    }
+    pos += d;
+    history.push(d);
+    if (history.length > 10) history.shift();
+    return d;
+  }
+
+  function drawPosition() {
+    document.querySelectorAll('#slots .slot').forEach(function (s) {
+      s.classList.toggle('on', Number(s.dataset.pos) === pos);
+    });
+  }
+
+  /* ----- Feedback ----- */
+  function beep(freq, dur) {
+    if (!$('soundOn').checked || !audioCtx) return;
+    try {
+      var t = audioCtx.currentTime;
+      var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'square'; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.25, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(t); o.stop(t + dur + 0.03);
+    } catch (e) {}
+  }
+  function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+  function pulse() { drill.classList.remove('flash'); void drill.offsetWidth; drill.classList.add('flash'); }
+
+  function showCue() {
+    var d = pickDirection();
+    var name = d < 0 ? 'left' : 'right';
+    stage.innerHTML = '<div class="arrow ' + name + '">' + arrowSVG + '</div>';
+    $('announce').textContent = name;
+    drawPosition();
+    beep(880, 0.15);
+    buzz(60);
+    pulse();
+  }
+
+  /* ----- Run loop ----- */
+  function tick() {
+    var now = Date.now();
+    var elapsed = now - runStart;
+
+    if (elapsed < 0) {                       // lead-in
+      var lead = Math.ceil(-elapsed / 1000);
+      var cur = stage.firstChild && stage.firstChild.dataset ? stage.firstChild.dataset.n : null;
+      if (String(lead) !== cur) {
+        stage.innerHTML = '<div class="big" data-n="' + lead + '">' + lead + '</div>';
+        beep(520, 0.1);
+      }
+      return;
+    }
+
+    if (elapsed >= length * 1000) { finish(); return; }
+
+    while (cuesFired * gap * 1000 <= elapsed && cuesFired * gap < length) {
+      showCue();
+      cuesFired++;
+    }
+    $('count').textContent = Math.max(1, Math.ceil((length * 1000 - elapsed) / 1000));
+  }
+
+  function finish() {
+    window.clearInterval(tickId); tickId = null;
+    finished = true;
+    releaseWake();
+    $('count').textContent = '0';
+    stage.innerHTML = '<div class="big words">Done</div>';
+    $('announce').textContent = 'Done';
+    beep(660, 0.18);
+    setTimeout(function () { beep(990, 0.3); }, 220);
+    buzz([150, 80, 150]);
+    $('stopBtn').hidden = true;
+    $('doneActions').hidden = false;
+  }
+
+  function requestWake() {
+    try {
+      if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { wakeLock = l; }).catch(function () {});
+    } catch (e) {}
+  }
+  function releaseWake() {
+    try { if (wakeLock) { wakeLock.release(); wakeLock = null; } } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && tickId) requestWake();
+  });
+
+  function start() {
+    pos = 0; history = []; cuesFired = 0; finished = false;
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) { audioCtx = audioCtx || new AC(); if (audioCtx.state === 'suspended') audioCtx.resume(); }
+    } catch (e) {}
+    setup.hidden = true; drill.hidden = false;
+    $('stopBtn').hidden = false; $('doneActions').hidden = true;
+    stage.innerHTML = '';
+    drawPosition();
+    $('count').textContent = length;
+    runStart = Date.now() + LEAD_IN * 1000;
+    if (tickId) window.clearInterval(tickId);
+    tickId = window.setInterval(tick, 100);
+    tick();
+    requestWake();
+  }
+
+  function backToSetup() {
+    if (tickId) { window.clearInterval(tickId); tickId = null; }
+    releaseWake();
+    drill.hidden = true; setup.hidden = false;
+  }
+
+  $('startBtn').addEventListener('click', start);
+  $('againBtn').addEventListener('click', start);
+  $('stopBtn').addEventListener('click', backToSetup);
+  $('backBtn').addEventListener('click', backToSetup);
+})();
+</script>
+</body>
+</html>
